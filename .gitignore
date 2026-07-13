@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+data/
+*.db
+*.db-journal
+.env
+*.log

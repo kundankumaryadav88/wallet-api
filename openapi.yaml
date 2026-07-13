@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: Wallet API
+  version: 1.0.0
+  description: >
+    An idempotent wallet / ledger API. Money is stored in integer minor units. Transfers are
+    ACID, idempotent (via an Idempotency-Key), overdraft-protected, and recorded in a
+    double-entry ledger.
+servers:
+  - url: http://localhost:3000
+paths:
+  /accounts:
+    post:
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: Alice }
+                currency: { type: string, minLength: 3, maxLength: 3, default: USD }
+                initialBalance:
+                  type: integer
+                  minimum: 0
+                  description: Opening balance in minor units (e.g. cents).
+                  example: 1000
+      responses:
+        '201': { description: Account created }
+        '400': { description: Validation error }
+  /accounts/{id}:
+    get:
+      summary: Get an account
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The account }
+        '404': { description: Not found }
+  /accounts/{id}/ledger:
+    get:
+      summary: Get an account's ledger (immutable history)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Ledger entries }
+        '404': { description: Not found }
+  /transfers:
+    post:
+      summary: Transfer funds between accounts
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema: { type: string }
+          description: Safe-retry key. A repeat returns the original transfer without moving funds again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromAccountId, toAccountId, amount]
+              properties:
+                fromAccountId: { type: string }
+                toAccountId: { type: string }
+                amount: { type: integer, minimum: 1, description: Minor units }
+      responses:
+        '201': { description: Transfer completed }
+        '200': { description: Idempotent replay of an existing transfer }
+        '400': { description: Validation error (e.g. same account, non-integer amount) }
+        '404': { description: Account not found }
+        '409': { description: Idempotency key reused with different parameters, or concurrent modification }
+        '422': { description: Insufficient funds or currency mismatch }
+  /transfers/{id}:
+    get:
+      summary: Get a transfer
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The transfer }
+        '404': { description: Not found }
+  /healthz:
+    get:
+      summary: Liveness/readiness probe
+      responses:
+        '200': { description: Healthy }
+        '503': { description: Storage unavailable }
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        '200':
+          description: Metrics in Prometheus text exposition format
+          content:
+            text/plain: {}
